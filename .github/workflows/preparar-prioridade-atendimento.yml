@@ -1,0 +1,51 @@
+name: Preparar publicação do alerta de prioridade RO
+on:
+  push:
+    branches: [release/ro-prioridade-atendimento-20261203]
+    paths: [.github/workflows/preparar-prioridade-atendimento.yml]
+permissions:
+  contents: read
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      VERCEL_ORG_ID: team_SqKFvMyAmjRyfIDwxZqJMJj3
+      VERCEL_PROJECT_ID: prj_wkU8FwnRO2QqWzHfygeXUC289Jgs
+      VERCEL_TELEMETRY_DISABLED: '1'
+      APPROVED_SHA: b6f70560c877b55ea9335c5444ab2a46879adb48
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: b6f70560c877b55ea9335c5444ab2a46879adb48
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Verificar código aprovado e instalar dependências
+        run: |
+          test "$(git rev-parse HEAD)" = "$APPROVED_SHA"
+          npm ci --no-audit --no-fund
+          npm install --global vercel@65.8.0 --no-audit --no-fund
+      - name: Compilar e preparar deployment de produção sem domínios
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "${VERCEL_TOKEN:-}"
+          mkdir -p .vercel
+          printf '{"orgId":"%s","projectId":"%s"}\n' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
+          vercel pull --yes --environment=production --scope tanks --token "$VERCEL_TOKEN"
+          vercel build --prod --scope tanks --token "$VERCEL_TOKEN"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const root = '.vercel/output/static';
+          const manifest = JSON.parse(fs.readFileSync(path.join(root, 'folga-campo-release.json'), 'utf8'));
+          if (manifest.modo !== 'legado' || manifest.versao_minima !== 2) throw Error('Manifesto diferente do aprovado');
+          const assets = fs.readdirSync(path.join(root, 'assets')).filter(name => /^index-.*\.js$/.test(name));
+          const js = assets.map(name => fs.readFileSync(path.join(root, 'assets', name), 'utf8')).join('\n');
+          if (!js.includes('Prioridade de atendimento') || !js.includes('https://hukhwirdrpylxpaedjbc.supabase.co') || js.includes('https://placeholder.supabase.co')) throw Error('Bundle sem alerta ou configuração Supabase esperada');
+          NODE
+          vercel deploy --prebuilt --prod --skip-domain --scope tanks --token "$VERCEL_TOKEN" --meta approvedCommit="$APPROVED_SHA"
