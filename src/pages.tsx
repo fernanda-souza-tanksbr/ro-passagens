@@ -70,10 +70,10 @@ import { motivoAdministrativoPermitido, passageiroElegivelViagemAdministrativa }
 import { formatCityUf, normalizeNeighborhoodForDisplay, normalizeStreetForDisplay, parseCityUf } from "./collaboratorDisplay";
 import { currentCostCenterPrefill } from "./collaboratorCostCenter";
 import { idsSolicitacoesParaResolver, mapearNomesColaboradoresSolicitacoes, resolveSolicitacaoFuncionarioNome, solicitacaoCorrespondeBuscaPessoa } from "./solicitacaoColaborador";
-import { resumoStatusSolicitacao, solicitacaoStatusOptions, statusPertenceAoFiltro, todosStatusSolicitacao, responsavelRoCorrespondeFiltro } from "./solicitacoesFilters";
+import { ordenarPorDataDeIda, resumoStatusSolicitacao, solicitacaoStatusOptions, statusPertenceAoFiltro, todosStatusSolicitacao, responsavelRoCorrespondeFiltro } from "./solicitacoesFilters";
 import { avisoSaidaProxima, janelaPrioridadeAtendimento, statusPrioridadeAtendimento } from "./prioridadeAtendimento";
 import { attachStatusFilterDismissal } from "./statusFilterDismissal";
-import { normalizeSolicitacoesFilters, readSolicitacoesFilters, writeSolicitacoesFilters, type SolicitacoesFilters } from "./solicitacoesFilterPersistence";
+import { normalizeSolicitacoesFilters, readSolicitacoesFilters, writeSolicitacoesFilters, type OrdemSolicitacoes, type SolicitacoesFilters } from "./solicitacoesFilterPersistence";
 import { CostCenterCombobox } from "./CostCenterCombobox";
 import { alternarModoViajante, draftPrivateRef, emptyNovaSolicitacaoForm, hasDraftContent, NOVA_SOLICITACAO_DRAFT_MAX_AGE_MS, novaSolicitacaoDraftKey, parseDraft, serializeDraft, validateDraftCatalogIds, type NovaSolicitacaoDraftData, type NovaSolicitacaoDraftDocument } from "./novaSolicitacaoDraft";
 import { cleanupExpiredDraftPrivate, deleteDraftPrivate, readDraftPrivate, removeDraftDocument, saveDraftDocument, saveDraftPix } from "./novaSolicitacaoDraftPrivate";
@@ -919,7 +919,8 @@ export function Solicitacoes({
     ? prioridades.rows.map((row) => [row.id, avisoSaidaProxima(row.data_ida, prioridades.inicio)])
     : []);
   const totalPrioridades = avisosPrioridade.size;
-  const shown = apenasPrioridades ? prioridades?.rows ?? [] : rows.filter(
+  const podeOrdenarPorData = !approvalsOnly && !mostrandoExcluidas;
+  const filtradas = apenasPrioridades ? prioridades?.rows ?? [] : rows.filter(
     (r) =>
       statusPertenceAoFiltro(r.status, filters.status) &&
       (!filters.motivo || r.motivo === filters.motivo) &&
@@ -932,6 +933,9 @@ export function Solicitacoes({
         centroCustoMatches(r.centro_custo_destino || { nome: "" }, filters.busca) ||
         centroCustoMatches(r.centro_custo_retorno || { nome: "" }, filters.busca)),
   );
+  const shown = podeOrdenarPorData && !apenasPrioridades && filters.ordem === "data_ida"
+    ? ordenarPorDataDeIda(filtradas, calcularDataMinima(new Date(), "sem_prazo_minimo", 0).data)
+    : filtradas;
   return (
     <Page
       title={approvalsOnly ? "Minhas aprovações" : mostrandoExcluidas ? "Solicitações excluídas" : "Solicitações"}
@@ -1045,6 +1049,16 @@ export function Solicitacoes({
             </option>
           ))}
         </select>
+        {podeOrdenarPorData && (
+          <select
+            aria-label="Ordenar solicitações"
+            value={filters.ordem}
+            onChange={(e) => updateFilters({ ...filters, ordem: e.target.value as OrdemSolicitacoes })}
+          >
+            <option value="recentes">Mais recentes</option>
+            <option value="data_ida">Data de ida mais próxima</option>
+          </select>
+        )}
       </div>}
       <div className="card table-card">
         {loading ? (

@@ -2,7 +2,10 @@ import type { ApprovalFilter } from "./approvalVisibility";
 import { solicitacaoStatusOptions, todosStatusSolicitacao, type SolicitacaoStatusFilter } from "./solicitacoesFilters.ts";
 import type { Motivo } from "./types";
 
+export type OrdemSolicitacoes = "recentes" | "data_ida";
+
 export type SolicitacoesFilters = {
+  ordem: OrdemSolicitacoes;
   busca: string;
   status: SolicitacaoStatusFilter[];
   motivo: Motivo | "";
@@ -23,7 +26,7 @@ const validMotivos = new Set<string>([
 const validApprovals = new Set<string>(["", "pendente", "aprovada", "reprovada", "dispensada"]);
 
 export function defaultSolicitacoesFilters(): SolicitacoesFilters {
-  return { busca: "", status: todosStatusSolicitacao.slice(), motivo: "", aprovacao: "", obra: "", responsavelRo: "" };
+  return { ordem: "recentes", busca: "", status: todosStatusSolicitacao.slice(), motivo: "", aprovacao: "", obra: "", responsavelRo: "" };
 }
 
 export function solicitacoesFiltersKey(userId: string) {
@@ -47,6 +50,7 @@ export function normalizeSolicitacoesFilters(value: unknown, validObraIds?: Read
     ? candidate.obra
     : defaults.obra;
   return {
+    ordem: candidate.ordem === "data_ida" ? "data_ida" : defaults.ordem,
     busca: typeof candidate.busca === "string" ? candidate.busca.slice(0, 500) : defaults.busca,
     status,
     motivo,
