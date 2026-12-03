@@ -3,6 +3,7 @@ import { distanciaPlanejamentoSemanal, podePlanejarOutraFolgaSemanal } from "./f
 import Papa from "papaparse";
 import readXlsxFile, { readSheet, type SheetData } from "read-excel-file/browser";
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   ExternalLink,
@@ -70,6 +71,7 @@ import { formatCityUf, normalizeNeighborhoodForDisplay, normalizeStreetForDispla
 import { currentCostCenterPrefill } from "./collaboratorCostCenter";
 import { idsSolicitacoesParaResolver, mapearNomesColaboradoresSolicitacoes, resolveSolicitacaoFuncionarioNome, solicitacaoCorrespondeBuscaPessoa } from "./solicitacaoColaborador";
 import { resumoStatusSolicitacao, solicitacaoStatusOptions, statusPertenceAoFiltro, todosStatusSolicitacao, responsavelRoCorrespondeFiltro } from "./solicitacoesFilters";
+import { avisoSaidaProxima, janelaPrioridadeAtendimento, statusPrioridadeAtendimento } from "./prioridadeAtendimento";
 import { attachStatusFilterDismissal } from "./statusFilterDismissal";
 import { normalizeSolicitacoesFilters, readSolicitacoesFilters, writeSolicitacoesFilters, type SolicitacoesFilters } from "./solicitacoesFilterPersistence";
 import { CostCenterCombobox } from "./CostCenterCombobox";
@@ -752,6 +754,30 @@ function Stat({
     <div className="stat">{content}</div>
   );
 }
+async function carregarPrioridadesAtendimento() {
+  const { inicio, fim } = janelaPrioridadeAtendimento(new Date());
+  const rows: Solicitacao[] = [];
+  const tamanhoPagina = 100;
+  for (let offset = 0; ; offset += tamanhoPagina) {
+    const { data, error } = await supabase.from("ro_passagem_solicitacoes")
+      .select(join)
+      .is("excluida_em", null)
+      .is("responsavel_ro_id", null)
+      .eq("aprovacao_status", "aprovada")
+      .in("status", statusPrioridadeAtendimento)
+      .gte("data_ida", inicio)
+      .lte("data_ida", fim)
+      .order("data_ida")
+      .order("ida_a_partir_horario", { nullsFirst: false })
+      .order("id")
+      .range(offset, offset + tamanhoPagina - 1);
+    if (error) return null;
+    const pagina = data as unknown as Solicitacao[];
+    rows.push(...pagina);
+    if (pagina.length < tamanhoPagina) return { rows, inicio };
+  }
+}
+
 export function Solicitacoes({
   access,
   userId,
@@ -766,6 +792,9 @@ export function Solicitacoes({
   const motivoParam = searchParams.get("motivo");
   const motivoInicial = motivoParam && motivoParam in motivoLabel ? motivoParam as Motivo : null;
   const mostrandoExcluidas = access.canOperateRO && searchParams.get("excluidas") === "true";
+  const podeVerPrioridades = access.canOperateRO && !approvalsOnly && !mostrandoExcluidas;
+  const apenasPrioridades = podeVerPrioridades && searchParams.get("prioridade") === "true";
+  const [prioridades, setPrioridades] = useState<Awaited<ReturnType<typeof carregarPrioridadesAtendimento>>>(null);
   const [rows, setRows] = useState<Solicitacao[]>([]);
   const [userLabels, setUserLabels] = useState<Record<string, string>>({});
   const [nomesFuncionarios, setNomesFuncionarios] = useState<Record<string, string>>({});
@@ -787,7 +816,9 @@ export function Solicitacoes({
       .responsavel_ro_id;
   const assumidaEm = (r: Solicitacao) =>
     (r as Solicitacao & { assumida_em?: string | null }).assumida_em;
+  const carregamentoAtual = useRef({ versao: 0 });
   const load = useCallback(async () => {
+    const carregamento = ++carregamentoAtual.current.versao;
     setLoading(true);
     let q = supabase
       .from("ro_passagem_solicitacoes")
@@ -800,8 +831,15 @@ export function Solicitacoes({
         ? q.eq("aprovacao_status", "pendente").eq("status", "solicitada")
         : q.in("aprovacao_status", ["aprovada", "reprovada"]);
     }
-    const { data } = await q;
-    const loaded = (data || []) as unknown as Solicitacao[];
+    const [{ data }, prioridadesCarregadas] = await Promise.all([
+      q,
+      podeVerPrioridades ? carregarPrioridadesAtendimento() : Promise.resolve(null),
+    ]);
+    const filaCompleta = (data || []) as unknown as Solicitacao[];
+    const loaded = [...new Map([
+      ...filaCompleta,
+      ...(prioridadesCarregadas?.rows ?? []),
+    ].map((row) => [row.id, row])).values()];
     const ids = [
       ...new Set(
         loaded
@@ -815,11 +853,13 @@ export function Solicitacoes({
         : Promise.resolve({ data: [] }),
       carregarNomesColaboradoresSolicitacoes(loaded),
     ]);
+    if (carregamento !== carregamentoAtual.current.versao) return;
+    setPrioridades(prioridadesCarregadas);
     setUserLabels((current) => ({ ...current, ...Object.fromEntries((labels || []).map((item: { id: string; label: string }) => [item.id, item.label])) }));
     setNomesFuncionarios(nomesCarregados);
-    setRows(loaded);
+    setRows(filaCompleta);
     setLoading(false);
-  }, [approvalView, approvalsOnly, mostrandoExcluidas, userId]);
+  }, [approvalView, approvalsOnly, mostrandoExcluidas, podeVerPrioridades, userId]);
   useAutoFinalization(access.canViewAll, load);
   useEffect(() => {
     if (!access.canViewAll) return;
@@ -830,8 +870,14 @@ export function Solicitacoes({
     });
   }, [access.canViewAll]);
   useEffect(() => {
-    load();
-  }, [load]);
+    void load();
+    const unsubscribe = podeVerPrioridades ? subscribeVisible(document, () => { void load(); }) : undefined;
+    const carregamento = carregamentoAtual.current;
+    return () => {
+      carregamento.versao++;
+      unsubscribe?.();
+    };
+  }, [load, podeVerPrioridades]);
   useEffect(() => {
     const motivo = searchParams.get("motivo");
     if (motivo && motivo in motivoLabel) updateFilters((current) => ({ ...current, motivo: motivo as Motivo }));
@@ -861,7 +907,19 @@ export function Solicitacoes({
       { replace: true },
     );
   }
-  const shown = rows.filter(
+  function alternarPrioridades() {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      if (apenasPrioridades) next.delete("prioridade");
+      else next.set("prioridade", "true");
+      return next;
+    }, { replace: true });
+  }
+  const avisosPrioridade = new Map(podeVerPrioridades && prioridades
+    ? prioridades.rows.map((row) => [row.id, avisoSaidaProxima(row.data_ida, prioridades.inicio)])
+    : []);
+  const totalPrioridades = avisosPrioridade.size;
+  const shown = apenasPrioridades ? prioridades?.rows ?? [] : rows.filter(
     (r) =>
       statusPertenceAoFiltro(r.status, filters.status) &&
       (!filters.motivo || r.motivo === filters.motivo) &&
@@ -891,7 +949,26 @@ export function Solicitacoes({
           <button type="button" role="tab" aria-selected={approvalView === "history"} className={approvalView === "history" ? "active" : ""} onClick={() => setApprovalView("history")}>Minhas aprovações</button>
         </div>
       )}
-      <div className="card filters solicitacoes-filters">
+      {totalPrioridades > 0 && (
+        <button type="button" className="prioridade-atendimento" aria-pressed={apenasPrioridades} onClick={alternarPrioridades}>
+          <AlertTriangle size={22} aria-hidden="true" />
+          <span className="prioridade-atendimento-texto">
+            <strong>Prioridade de atendimento · {totalPrioridades} {totalPrioridades === 1 ? "solicitação" : "solicitações"}</strong>
+            <span>Aprovadas, sem responsável e com saída em até 5 dias</span>
+          </span>
+          <span className="prioridade-atendimento-acao">{apenasPrioridades ? "Voltar à fila completa" : "Ver prioritárias"}</span>
+        </button>
+      )}
+      {apenasPrioridades && totalPrioridades === 0 && (
+        <button type="button" className="btn secondary" onClick={alternarPrioridades}>Voltar à fila completa</button>
+      )}
+      {podeVerPrioridades && !loading && !prioridades && (
+        <div className="error" role="status">
+          Não foi possível carregar a prioridade de atendimento.{" "}
+          <button type="button" className="btn-link" onClick={() => { void load(); }}>Tentar novamente</button>
+        </div>
+      )}
+      {!apenasPrioridades && <div className="card filters solicitacoes-filters">
         <label className="filter-search">
           <Search size={17} />
           <input
@@ -968,12 +1045,12 @@ export function Solicitacoes({
             </option>
           ))}
         </select>
-      </div>
+      </div>}
       <div className="card table-card">
         {loading ? (
           <Spinner />
         ) : shown.length === 0 ? (
-          <Empty />
+          apenasPrioridades ? prioridades && <Empty text="Nenhuma solicitação prioritária no momento." /> : <Empty />
         ) : (
           <table>
             <thead>
@@ -1038,6 +1115,7 @@ export function Solicitacoes({
                     </td>
                     <td>{formatMotivoLabel(r.motivo)}</td>
                     <td>{data(r.data_ida)}
+                      {avisosPrioridade.has(r.id) && <small className="prioridade-atendimento-prazo">{avisosPrioridade.get(r.id)}</small>}
                       {r.necessita_hospedagem&&<small>Hospedagem</small>}
                       {r.ida_a_partir_horario&&<small>Ida ≥ {r.ida_a_partir_horario.slice(0,5)}</small>}
                     </td>
@@ -1049,7 +1127,7 @@ export function Solicitacoes({
                     </td>
                     {mostrandoExcluidas && <td><strong>{dataHora(r.excluida_em)}</strong><small>{r.motivo_exclusao || "Motivo não informado"}</small></td>}
                     <td>
-                      <Link className="icon" to={`/solicitacoes/${r.id}`}>
+                      <Link className="icon" to={`/solicitacoes/${r.id}`} state={{ prioridadeAtendimento: apenasPrioridades }}>
                         <Eye size={18} />
                       </Link>
                     </td>
@@ -1878,6 +1956,8 @@ export function Configuracoes() {
 }
 
 export function Detalhe({ access, userId }: { access: Access; userId: string }) {
+  const location = useLocation();
+  const voltouParaPrioridades = access.canOperateRO && location.state?.prioridadeAtendimento === true;
   const { id } = useParams();
   const [row, setRow] = useState<Solicitacao | null>(null);
   const [funcionarioNomeExibicao, setFuncionarioNomeExibicao] = useState<string | null>(null);
@@ -2003,7 +2083,7 @@ export function Detalhe({ access, userId }: { access: Access; userId: string }) 
       title={resolveSolicitacaoFuncionarioNome(row, funcionarioNomeExibicao) || "Solicitação"}
       subtitle={`Criada em ${dataHora(row.created_at)}`}
       action={
-        <Link className="btn secondary" to="/solicitacoes">
+        <Link className="btn secondary" to={voltouParaPrioridades ? "/solicitacoes?prioridade=true" : "/solicitacoes"}>
           <ArrowLeft size={17} />
           Voltar
         </Link>

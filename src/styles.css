@@ -80,3 +80,28 @@ header{height:78px;background:var(--brand-card);border-bottom:1px solid var(--br
 .filters .status-filter-menu .status-filter-all{border-bottom:1px solid var(--brand-border);border-radius:0;font-weight:600;margin-bottom:3px}
 .status-filter-menu .btn-link{justify-self:start;margin:5px 8px 3px}
 @media(max-width:650px){.solicitacoes-filters .filter-search{flex-basis:auto;min-width:0}.status-filter{width:100%}.status-filter-menu{margin-top:6px;position:static}}
+
+.prioridade-atendimento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 13px 16px;
+  border: 1px solid #eab4b4;
+  border-left: 4px solid #aa2525;
+  border-radius: 8px;
+  background: #fff0f0;
+  color: #8b2020;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.prioridade-atendimento:hover,
+.prioridade-atendimento[aria-pressed="true"] { background: #ffe1e1; }
+.prioridade-atendimento:focus-visible { outline: 2px solid #8b2020; outline-offset: 2px; }
+.prioridade-atendimento-texto { flex: 1 1 210px; display: grid; gap: 4px; font-size: 13px; }
+.prioridade-atendimento-texto strong { font-size: 15px; }
+.prioridade-atendimento-acao { font-size: 13px; font-weight: 700; text-decoration: underline; }
+.table-card td .prioridade-atendimento-prazo { color: #8b2020; font-weight: 700; }
