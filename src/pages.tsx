@@ -763,7 +763,8 @@ async function carregarPrioridadesAtendimento() {
       .select(join)
       .is("excluida_em", null)
       .is("responsavel_ro_id", null)
-      .eq("aprovacao_status", "aprovada")
+      // A fila também trata a aprovação nula dos registros antigos como dispensada.
+      .or("aprovacao_status.in.(aprovada,dispensada),aprovacao_status.is.null")
       .in("status", statusPrioridadeAtendimento)
       .gte("data_ida", inicio)
       .lte("data_ida", fim)
@@ -958,7 +959,7 @@ export function Solicitacoes({
           <AlertTriangle size={22} aria-hidden="true" />
           <span className="prioridade-atendimento-texto">
             <strong>Prioridade de atendimento · {totalPrioridades} {totalPrioridades === 1 ? "solicitação" : "solicitações"}</strong>
-            <span>Aprovadas, sem responsável e com saída em até 5 dias</span>
+            <span>Aprovadas ou com aprovação dispensada, sem responsável e com saída em até 5 dias</span>
           </span>
           <span className="prioridade-atendimento-acao">{apenasPrioridades ? "Voltar à fila completa" : "Ver prioritárias"}</span>
         </button>
