@@ -67,6 +67,7 @@ header{height:78px;background:var(--brand-card);border-bottom:1px solid var(--br
 .pdf-drop-zone:has(input:focus-visible){outline:3px solid var(--brand-blue);outline-offset:3px}
 
 /* Filtros de Solicitações */
+.solicitacoes-filters{flex-wrap:wrap}
 .solicitacoes-filters .filter-search{flex:1 1 320px;min-width:280px}
 .status-filter{min-width:150px;position:relative}
 .status-filter summary{align-items:center;background:#fff;border:1px solid var(--brand-border);border-radius:7px;cursor:pointer;display:flex;justify-content:space-between;list-style:none;padding:10px 11px;white-space:nowrap}

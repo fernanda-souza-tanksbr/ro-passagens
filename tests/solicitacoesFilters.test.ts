@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { resumoStatusSolicitacao, solicitacaoStatusOptions, statusPertenceAoFiltro, todosStatusSolicitacao } from "../src/solicitacoesFilters.ts";
+import { ordenarPorDataDeIda, resumoStatusSolicitacao, solicitacaoStatusOptions, statusPertenceAoFiltro, todosStatusSolicitacao } from "../src/solicitacoesFilters.ts";
 import { solicitacaoCorrespondeBuscaPessoa } from "../src/solicitacaoColaborador.ts";
 
 const page = fs.readFileSync("src/pages.tsx", "utf8");
@@ -47,4 +47,22 @@ test("busca maior e seletor com ações de multisseleção estão presentes", ()
   assert.match(page, /Selecionar todos/);
   assert.match(page, />Limpar<\/button>/);
   assert.match(styles, /filter-search\{flex:1 1 320px;min-width:280px\}/);
+});
+
+test("ordena saídas a partir de hoje por data e horário e mantém datas passadas ao fim", () => {
+  const registros = [
+    { id: "passada", data_ida: "2026-12-01", ida_a_partir_horario: null },
+    { id: "sem horário", data_ida: "2026-12-05", ida_a_partir_horario: null },
+    { id: "hoje", data_ida: "2026-12-03", ida_a_partir_horario: null },
+    { id: "mais antiga", data_ida: "2026-11-30", ida_a_partir_horario: null },
+    { id: "com horário", data_ida: "2026-12-05", ida_a_partir_horario: "07:00" },
+    { id: "mesmo horário", data_ida: "2026-12-05", ida_a_partir_horario: "07:00" },
+    { id: "futura", data_ida: "2027-01-02", ida_a_partir_horario: null },
+  ];
+  const original = registros.map(({ id }) => id);
+  const ordenadas = ordenarPorDataDeIda(registros, "2026-12-03");
+  assert.deepEqual(ordenadas.map(({ id }) => id), [
+    "hoje", "com horário", "mesmo horário", "sem horário", "futura", "passada", "mais antiga",
+  ]);
+  assert.deepEqual(registros.map(({ id }) => id), original);
 });

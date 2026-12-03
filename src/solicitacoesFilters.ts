@@ -1,4 +1,4 @@
-import type { Status } from "./types";
+import type { Solicitacao, Status } from "./types";
 
 export const solicitacaoStatusOptions = [
   { value: "solicitada", label: "Solicitada" },
@@ -34,4 +34,18 @@ export function responsavelRoCorrespondeFiltro(
   if (filtro === "minhas") return responsavelRoId === usuarioId;
   if (filtro === "sem_responsavel") return !responsavelRoId;
   return responsavelRoId === filtro;
+}
+
+export function ordenarPorDataDeIda<T extends Pick<Solicitacao, "data_ida" | "ida_a_partir_horario">>(
+  solicitacoes: readonly T[],
+  hoje: string,
+) {
+  return [...solicitacoes].sort((a, b) => {
+    const aPassou = a.data_ida < hoje;
+    const bPassou = b.data_ida < hoje;
+    if (aPassou !== bPassou) return aPassou ? 1 : -1;
+    const porData = a.data_ida.localeCompare(b.data_ida);
+    if (porData) return aPassou ? -porData : porData;
+    return (a.ida_a_partir_horario || "24:00").localeCompare(b.ida_a_partir_horario || "24:00");
+  });
 }
