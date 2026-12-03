@@ -64,7 +64,7 @@ jobs:
           set -euo pipefail
           mkdir -p .vercel
           printf '{"orgId":"%s","projectId":"%s"}\n' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
-          vercel pull --yes --environment=production --scope tanks
+          vercel pull --yes --environment=production
           test -f .vercel/.env.production.local
       - name: Prepare DISTANCIA manifest and safe build variables
         env:
@@ -98,7 +98,7 @@ jobs:
           VITE_FOLGA_CAMPO_KM_ENABLED: C2_PRODUCAO_APROVADA
         run: |
           set -euo pipefail
-          vercel build --prod --scope tanks
+          vercel build --prod
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           import path from 'node:path';
@@ -119,7 +119,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           set -euo pipefail
-          url="$(vercel deploy --prebuilt --prod --skip-domain --scope tanks --meta approvedCommit="$APPROVED_SHA" --meta folgaModo=distancia)"
+          url="$(vercel deploy --prebuilt --prod --skip-domain --meta approvedCommit="$APPROVED_SHA" --meta folgaModo=distancia)"
           DEPLOYMENT_URL="$url" node --input-type=module -e 'const u=new URL(process.env.DEPLOYMENT_URL);if(u.protocol!=="https:"||u.origin!==process.env.DEPLOYMENT_URL||!u.hostname.endsWith(".vercel.app"))process.exit(1)'
           printf 'url=%s\n' "$url" >> "$GITHUB_OUTPUT"
       - name: Confirm READY and no operational aliases
