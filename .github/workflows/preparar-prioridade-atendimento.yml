@@ -36,8 +36,9 @@ jobs:
           test -n "${VERCEL_TOKEN:-}"
           mkdir -p .vercel
           printf '{"orgId":"%s","projectId":"%s"}\n' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
-          vercel pull --yes --environment=production --scope tanks --token "$VERCEL_TOKEN"
-          vercel build --prod --scope tanks --token "$VERCEL_TOKEN"
+          vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
+          node -e 'const project=require("./.vercel/project.json"); if(project.orgId!==process.env.VERCEL_ORG_ID || project.projectId!==process.env.VERCEL_PROJECT_ID) process.exit(1)'
+          vercel build --prod --token "$VERCEL_TOKEN"
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           import path from 'node:path';
@@ -48,4 +49,4 @@ jobs:
           const js = assets.map(name => fs.readFileSync(path.join(root, 'assets', name), 'utf8')).join('\n');
           if (!js.includes('Prioridade de atendimento') || !js.includes('https://hukhwirdrpylxpaedjbc.supabase.co') || js.includes('https://placeholder.supabase.co')) throw Error('Bundle sem alerta ou configuração Supabase esperada');
           NODE
-          vercel deploy --prebuilt --prod --skip-domain --scope tanks --token "$VERCEL_TOKEN" --meta approvedCommit="$APPROVED_SHA"
+          vercel deploy --prebuilt --prod --skip-domain --token "$VERCEL_TOKEN" --meta approvedCommit="$APPROVED_SHA"
