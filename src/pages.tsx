@@ -44,7 +44,7 @@ import { canAddAttachment } from "./attachmentUpload";
 import { extractTicketDataFromPdf } from "./pdfPassagem";
 import { calcularCustosSemDuplicidade } from "./passagemGrouping";
 import { deduplicateNotifications } from "./notifications";
-import { buildPurchaseCosts, totalTicketValues } from "./purchaseCosts";
+import { buildPurchaseCosts, custoDaSubstituicao, totalTicketValues } from "./purchaseCosts";
 import { buildPurchaseAttachmentInsert } from "./purchaseAttachmentPayload";
 import { supabase } from "./supabase";
 import { planejarRotaCriacao } from "./folgaCampoCompatibilidade";
@@ -2711,14 +2711,18 @@ function PassagemComprada({
         <button className="btn secondary" type="button" onClick={() => void baixarOrientacoes()}><ExternalLink size={16}/>Baixar orientações</button>
       </section>}
       <h3 className="documents-heading">Documentos anexados</h3>
-      {pdfSubstituido && <p className="pdf-message success" role="status">PDF substituído. O valor registrado foi mantido.</p>}
+      {pdfSubstituido && <p className="pdf-message success" role="status">PDF e valor da passagem atualizados.</p>}
       {canAddAttachments && <AdicionarAnexo solicitacaoId={solicitacaoId} solicitacao={row} obras={obras} anexos={anexosPassagem} custos={custos} onDone={onCostUpdated} />}
       {anexosPassagem.length === 0 ? (
         <p className="attachment-empty">Nenhum PDF anexado.</p>
       ) : (
         <div className="attachment-list">
-          {anexosPassagem.map((anexo) => (
-            <Fragment key={anexo.id}>
+          {anexosPassagem.map((anexo) => {
+            const custo = custoDaSubstituicao(anexo, anexos, custos);
+            const podeSubstituir = canAddAttachments && custo && anexo.tipo === "passagem_pdf"
+              && !anexo.complementar && !anexo.imprevisto && !anexo.complemento_id;
+            const totalDocumentos = custo ? Math.max(1, anexos.filter((outro) => outro.custo_id === custo.id).length) : 0;
+            return <Fragment key={anexo.id}>
               <div
                 className={`purchased-ticket ${anexo.complementar ? "complementary-ticket" : ""}`}
               >
@@ -2730,9 +2734,9 @@ function PassagemComprada({
                       {anexo.complementar ? " · Complementar" : ""}
                     </strong>
                     <small>
-                      Partida: {dataHora(anexo.partida_em)} · {anexo.custo_id
-                        ? `Vinculado ao custo de passagem — ${dinheiro(Number(custos.find((custo) => custo.id === anexo.custo_id)?.valor || 0))}`
-                        : "Documento de apoio / sem custo"}
+                      Partida: {dataHora(anexo.partida_em)} · {custo
+                        ? `Vinculado ao custo de passagem — ${dinheiro(Number(custo.valor))}`
+                        : anexo.custo_id ? "Vinculado a um custo de passagem" : "Sem vínculo financeiro identificado"}
                     </small>
                     {anexo.imprevisto && (
                       <small className="sensitive">Imprevisto</small>
@@ -2754,7 +2758,7 @@ function PassagemComprada({
                     <ExternalLink size={16} />
                     Abrir PDF
                   </button>
-                  {canAddAttachments && anexo.tipo === "passagem_pdf" && !anexo.complementar && !anexo.imprevisto && !anexo.complemento_id && (
+                  {podeSubstituir && (
                     <button className="btn secondary" type="button" disabled={anexoEmSubstituicao !== null}
                       onClick={() => { setPdfSubstituido(false); setAnexoEmSubstituicao(anexo.id); }}>
                       Substituir PDF
@@ -2762,12 +2766,14 @@ function PassagemComprada({
                   )}
                 </div>
               </div>
-              {canAddAttachments && anexoEmSubstituicao === anexo.id && (
-                <SubstituirPdfPassagem anexo={anexo} onCancel={() => setAnexoEmSubstituicao(null)}
+              {podeSubstituir && anexoEmSubstituicao === anexo.id && (
+                <SubstituirPdfPassagem key={`${anexo.storage_path}:${custo.id}:${custo.valor}:${totalDocumentos}`}
+                  anexo={anexo} custo={custo} totalDocumentos={totalDocumentos}
+                  onCancel={() => setAnexoEmSubstituicao(null)}
                   onDone={() => { setAnexoEmSubstituicao(null); setPdfSubstituido(true); onCostUpdated(); }} />
               )}
-            </Fragment>
-          ))}
+            </Fragment>;
+          })}
         </div>
       )}
       {anexosHospedagem.length > 0 && <><h3 className="documents-heading">Vouchers de hospedagem</h3><div className="attachment-list">{anexosHospedagem.map((anexo)=><div key={anexo.id}><div><FileText size={20}/><span><strong>{anexo.nome_arquivo}</strong><small>Voucher de hospedagem</small></span></div><button className="btn secondary" type="button" onClick={()=>abrir(anexo)}><ExternalLink size={16}/>Abrir PDF</button></div>)}</div></>}

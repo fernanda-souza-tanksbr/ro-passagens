@@ -106,3 +106,6 @@ header{height:78px;background:var(--brand-card);border-bottom:1px solid var(--br
 .prioridade-atendimento-texto strong { font-size: 15px; }
 .prioridade-atendimento-acao { font-size: 13px; font-weight: 700; text-decoration: underline; }
 .table-card td .prioridade-atendimento-prazo { color: #8b2020; font-weight: 700; }
+
+.additional-cost-form label.checkbox { align-items: center; flex-direction: row; }
+.additional-cost-form label.checkbox input { width: auto; }
