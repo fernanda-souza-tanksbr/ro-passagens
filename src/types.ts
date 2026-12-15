@@ -97,6 +97,7 @@ export type Anexo = {
   created_at: string;
   conteudo_sha256?: string | null;
   custo_id?: string | null;
+  complemento_id?: string | null;
 };
 export type Solicitacao = {
   id: string;

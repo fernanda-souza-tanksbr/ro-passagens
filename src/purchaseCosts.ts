@@ -1,3 +1,4 @@
+import type { Anexo, Custo } from "./types.ts";
 import {
   calcularCustosSemDuplicidade,
   type PassagemDocument,
@@ -44,4 +45,17 @@ export function totalTicketValues(pdfs: TicketCostInput[]) {
       total + (group.conflictingValues ? 0 : Number(group.value)),
     0,
   );
+}
+
+type DocumentoDaCompra = Pick<Anexo, "id" | "nome_arquivo" | "custo_id">;
+
+export function custoDaSubstituicao(anexo: DocumentoDaCompra, anexos: DocumentoDaCompra[], custos: Custo[]) {
+  const custosPassagem = custos.filter((custo) => custo.tipo === "passagem" && !custo.passagem_complementar);
+  if (anexo.custo_id) return custosPassagem.find((custo) => custo.id === anexo.custo_id);
+  if (anexos.some((outro) => outro.id !== anexo.id && outro.nome_arquivo === anexo.nome_arquivo)) return;
+
+  const descricao = `Passagem agrupada (1 documento(s)): ${anexo.nome_arquivo}`;
+  const candidatos = custosPassagem.filter((custo) => custo.descricao === descricao &&
+    !anexos.some((outro) => outro.custo_id === custo.id));
+  if (candidatos.length === 1) return candidatos[0];
 }
