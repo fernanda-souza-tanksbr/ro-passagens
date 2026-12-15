@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { distanciaPlanejamentoSemanal, podePlanejarOutraFolgaSemanal } from "./folgaCampoPlanejamento";
 import Papa from "papaparse";
 import readXlsxFile, { readSheet, type SheetData } from "read-excel-file/browser";
@@ -39,6 +39,7 @@ import {
 } from "./lib";
 import { validatePdfFile, validatePdfSignature } from "./pdfFileValidation";
 import { AdicionarAnexo } from "./AdicionarAnexo";
+import { SubstituirPdfPassagem } from "./SubstituirPdfPassagem";
 import { canAddAttachment } from "./attachmentUpload";
 import { extractTicketDataFromPdf } from "./pdfPassagem";
 import { calcularCustosSemDuplicidade } from "./passagemGrouping";
@@ -2584,6 +2585,8 @@ function PassagemComprada({
 }) {
   const { obras } = useCatalogos();
   const [erro, setErro] = useState("");
+  const [anexoEmSubstituicao, setAnexoEmSubstituicao] = useState<string | null>(null);
+  const [pdfSubstituido, setPdfSubstituido] = useState(false);
   async function abrir(anexo: Anexo) {
     setErro("");
     const { data, error } = await supabase.storage
@@ -2644,7 +2647,7 @@ function PassagemComprada({
           <h2>Passagem comprada</h2>
           <p>
             {canViewCosts
-              ? "PDFs e custos registrados em modo leitura."
+              ? "PDFs e custos registrados."
               : "Documentos registrados para consulta."}
           </p>
         </div>
@@ -2708,52 +2711,62 @@ function PassagemComprada({
         <button className="btn secondary" type="button" onClick={() => void baixarOrientacoes()}><ExternalLink size={16}/>Baixar orientações</button>
       </section>}
       <h3 className="documents-heading">Documentos anexados</h3>
+      {pdfSubstituido && <p className="pdf-message success" role="status">PDF substituído. O valor registrado foi mantido.</p>}
       {canAddAttachments && <AdicionarAnexo solicitacaoId={solicitacaoId} solicitacao={row} obras={obras} anexos={anexosPassagem} custos={custos} onDone={onCostUpdated} />}
       {anexosPassagem.length === 0 ? (
         <p className="attachment-empty">Nenhum PDF anexado.</p>
       ) : (
         <div className="attachment-list">
           {anexosPassagem.map((anexo) => (
-            <div
-              key={anexo.id}
-              className={`purchased-ticket ${anexo.complementar ? "complementary-ticket" : ""}`}
-            >
-              <div>
-                <FileText size={20} />
-                <span>
-                  <strong>
-                    {anexo.nome_arquivo}
-                    {anexo.complementar ? " · Complementar" : ""}
-                  </strong>
-                  <small>
-                    Partida: {dataHora(anexo.partida_em)} · {anexo.custo_id
-                      ? `Vinculado ao custo de passagem — ${dinheiro(Number(custos.find((custo) => custo.id === anexo.custo_id)?.valor || 0))}`
-                      : "Documento de apoio / sem custo"}
-                  </small>
-                  {anexo.imprevisto && (
-                    <small className="sensitive">Imprevisto</small>
-                  )}
-                  {anexo.motivo_complementar && (
-                    <small>Motivo: {anexo.motivo_complementar}</small>
-                  )}
-                  <small>
-                    Lançada por{" "}
-                    {(anexo as Anexo & { criado_por_nome?: string | null })
-                      .criado_por_nome || "Responsável não identificado"}{" "}
-                    em {dataHora(anexo.criado_em || anexo.created_at)}
-                  </small>
-                  {anexo.observacao && <small>{anexo.observacao}</small>}
-                </span>
-              </div>
-              <button
-                className="btn secondary"
-                type="button"
-                onClick={() => abrir(anexo)}
+            <Fragment key={anexo.id}>
+              <div
+                className={`purchased-ticket ${anexo.complementar ? "complementary-ticket" : ""}`}
               >
-                <ExternalLink size={16} />
-                Abrir PDF
-              </button>
-            </div>
+                <div>
+                  <FileText size={20} />
+                  <span>
+                    <strong>
+                      {anexo.nome_arquivo}
+                      {anexo.complementar ? " · Complementar" : ""}
+                    </strong>
+                    <small>
+                      Partida: {dataHora(anexo.partida_em)} · {anexo.custo_id
+                        ? `Vinculado ao custo de passagem — ${dinheiro(Number(custos.find((custo) => custo.id === anexo.custo_id)?.valor || 0))}`
+                        : "Documento de apoio / sem custo"}
+                    </small>
+                    {anexo.imprevisto && (
+                      <small className="sensitive">Imprevisto</small>
+                    )}
+                    {anexo.motivo_complementar && (
+                      <small>Motivo: {anexo.motivo_complementar}</small>
+                    )}
+                    <small>
+                      Lançada por{" "}
+                      {(anexo as Anexo & { criado_por_nome?: string | null })
+                        .criado_por_nome || "Responsável não identificado"}{" "}
+                      em {dataHora(anexo.criado_em || anexo.created_at)}
+                    </small>
+                    {anexo.observacao && <small>{anexo.observacao}</small>}
+                  </span>
+                </div>
+                <div className="actions">
+                  <button className="btn secondary" type="button" onClick={() => abrir(anexo)}>
+                    <ExternalLink size={16} />
+                    Abrir PDF
+                  </button>
+                  {canAddAttachments && anexo.tipo === "passagem_pdf" && !anexo.complementar && !anexo.imprevisto && !anexo.complemento_id && (
+                    <button className="btn secondary" type="button" disabled={anexoEmSubstituicao !== null}
+                      onClick={() => { setPdfSubstituido(false); setAnexoEmSubstituicao(anexo.id); }}>
+                      Substituir PDF
+                    </button>
+                  )}
+                </div>
+              </div>
+              {canAddAttachments && anexoEmSubstituicao === anexo.id && (
+                <SubstituirPdfPassagem anexo={anexo} onCancel={() => setAnexoEmSubstituicao(null)}
+                  onDone={() => { setAnexoEmSubstituicao(null); setPdfSubstituido(true); onCostUpdated(); }} />
+              )}
+            </Fragment>
           ))}
         </div>
       )}
